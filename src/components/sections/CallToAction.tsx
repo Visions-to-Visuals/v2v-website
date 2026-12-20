@@ -41,6 +41,8 @@ export function CallToAction() {
     const newSizes = Array(4).fill(0).map(() => 
       Math.floor(Math.random() * (MAX_STAR_SIZE - MIN_STAR_SIZE + 1)) + MIN_STAR_SIZE
     );
+    // Random sizes must be set after mount, or SSR and hydration disagree.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setStarSizes(newSizes);
   }, []); // Empty dependency array means this runs once on mount
 
