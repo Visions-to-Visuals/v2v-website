@@ -1,23 +1,39 @@
-  on:
-    push:
-      branches:
-        - main
-  jobs:
-    deploy:
-      runs-on: ubuntu-latest
-      steps:
-        - name: Checkout code
-          uses: actions/checkout@v2
-    
-        - name: SSH and Deploy
-          uses: appleboy/ssh-action@v1.0.3
-          with:
-            host: ${{ secrets.SSH_HOST }}
-            username: ${{ secrets.SSH_USERNAME }}
-            key: ${{ secrets.SSH_KEY }}
-            script: |
-              cd v2v-website
-              git pull
-              npm i
-              npm run build
-              pm2 restart v2v-website
+name: Deploy
+
+# Copies this repo into apps/website of the private v2v-fleet repo, which builds it and puts it live at
+# https://visionstovisuals.com. The old version stays up until the new one is healthy.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: site }
+      - uses: actions/checkout@v4
+        with:
+          repository: Visions-to-Visuals/v2v-fleet
+          ssh-key: ${{ secrets.FLEET_DEPLOY_KEY }}
+          path: fleet
+      - name: Hand it to the fleet
+        env:
+          TITLE: ${{ github.event.head_commit.message }}
+        run: |
+          rsync -a --delete --exclude .git site/ fleet/apps/website/src/
+          cd fleet
+          git add apps/website/src
+          if git diff --cached --quiet; then echo "Nothing changed: this version is live already."; exit 0; fi
+          git config user.name "v2v-website"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -qm "website: $(printf '%s' "${TITLE:-update}" | head -1)"
+          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase; done
+          exit 1
